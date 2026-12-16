@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Greenhouse</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #edf5ee;
+  color: #23452d;
+}
+header {
+  background: #196534;
+  color: white;
+  text-align: center;
+  padding: 30px 15px;
+}
+header h1 { font-size: 25px; margin: 5px; }
+header p { font-size: 16px; }
+.container { max-width: 650px; margin: auto; padding: 18px; }
+.card {
+  background: white;
+  border-radius: 20px;
+  padding: 28px 20px;
+  margin-bottom: 18px;
+  text-align: center;
+  box-shadow: 0 5px 18px #00000012;
+}
+h2 { font-size: 21px; }
+.word {
+  font-size: 65px;
+  font-weight: bold;
+  color: #218b45;
+  margin: 20px 0 10px;
+}
+.air {
+  font-size: 42px;
+  font-weight: bold;
+  color: #218b45;
+  margin: 12px 0;
+}
+.status { font-size: 22px; font-weight: bold; margin: 20px 0; }
+.pump { font-size: 42px; font-weight: bold; margin: 25px; }
+button {
+  border: none;
+  color: white;
+  font-size: 16px;
+  font-weight: bold;
+  padding: 17px 22px;
+  border-radius: 12px;
+  margin: 6px;
+  cursor: pointer;
+}
+.on { background: #219653; }
+.off { background: #dc3030; }
+.auto { background: #2563eb; }
+.info { line-height: 1.8; }
+footer { text-align: center; font-size: 13px; padding: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SMART GREENHOUSE</h1>
+  <p>Automatic Irrigation System</p>
+</header>
+<div class="container">
+  <div class="card">
+    <h2>Soil Moisture</h2>
+    <div class="word" id="soilWord">--</div>
+    <div class="status" id="soilStatus">Reading Sensor...</div>
+    <p>Signal: <span id="signal">--</span></p>
+  </div>
+  <div class="card">
+    <h2>Greenhouse Air</h2>
+    <div class="air" id="temp">--°C</div>
+    <p>Humidity: <b id="humidity">--%</b></p>
+  </div>
+  <div class="card">
+    <h2>Water Pump</h2>
+    <div class="pump" id="pump">OFF</div>
+    <p>Mode: <b id="mode">MANUAL</b></p>
+    <button class="on" onclick="command('on')">Pump ON</button>
+    <button class="off" onclick="command('off')">Pump OFF</button>
+    <br>
+    <button class="auto" onclick="command('auto')">Automatic</button>
+    <p id="rest"></p>
+    <p id="connection"></p>
+  </div>
+  <div class="card info">
+    <h2>System Information</h2>
+    <p>Dry signal: pump runs for 5 seconds</p>
+    <p>Then it rests for 10 seconds</p>
+    <p>Wet signal: pump stays off</p>
+    <hr>
+    <p>Manual pump stops itself after 20 seconds</p>
+    <p>Controller: Raspberry Pi 3 Model B</p>
+  </div>
+</div>
+<footer>Smart Greenhouse Monitoring System</footer>
+<script>
+function showSoil(data) {
+  const word = document.getElementById("soilWord");
+  const soil = document.getElementById("soilStatus");
+  soil.innerText = data.soil;
+  if (!data.sensorOK || data.dry === null) {
+    word.innerText = "--";
+    word.style.color = "#23452d";
+    soil.style.color = "#dc3030";
+    return;
+  }
+  word.innerText = data.dry ? "DRY" : "WET";
+  if (data.dry) {
+    word.style.color = "#dc3030";
+    soil.style.color = "#dc3030";
+  } else {
+    word.style.color = "#2563eb";
+    soil.style.color = "#2563eb";
+  }
+}
+
+async function updateData() {
+  try {
+    const response = await fetch("/data", { cache: "no-store" });
+    const data = await response.json();
+    showSoil(data);
+    document.getElementById("signal").innerText = data.signal || "--";
+    document.getElementById("temp").innerText =
+      data.tempOK && data.temperature !== null ? data.temperature.toFixed(1) + "°C" : "--°C";
+    document.getElementById("humidity").innerText =
+      data.tempOK && data.humidity !== null ? data.humidity.toFixed(1) + "%" : "--%";
+
+    const pump = document.getElementById("pump");
+    pump.innerText = data.pump;
+    pump.style.color = data.pump === "ON" ? "#219653" : "#dc3030";
+    document.getElementById("mode").innerText = data.mode;
+    document.getElementById("rest").innerText =
+      data.rest > 0 ? "Rest period: " + data.rest + "s" : "";
+    document.getElementById("connection").innerText = data.sensorOK
+      ? ""
+      : "Soil sensor is not reading. Automatic watering is paused";
+  } catch (error) {
+    document.getElementById("connection").innerText = "Connection lost";
+  }
+}
+
+async function command(action) {
+  try {
+    await fetch("/control?action=" + action, { cache: "no-store" });
+    await updateData();
+  } catch (error) {
+    document.getElementById("connection").innerText = "Command failed";
+  }
+}
+
+setInterval(updateData, 1000);
+updateData();
+</script>
+</body>
+</html>
